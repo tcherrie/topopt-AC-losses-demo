@@ -44,6 +44,7 @@ from ngsolve.webgui import Draw
 from copy import copy
 from utils.physics import current_density, electric_field
 from utils.geometry import mask
+import re
 
 #%% Projected gradient descent
 
@@ -518,17 +519,18 @@ def dd_joule_losses(results : dict,
     - The result is expressed as a finite-element integral form.
     """
 
-    # Current density for primal (solution) state
-    j = current_density(results, type="solution")
-
-    # Current density for perturbation (test) state
-    j_ = current_density(results, type="test")
-
-    # Electrical conductivity (regularized to avoid division by zero)
-    sigma = results["info"]["conductivity"] + 1e-20
-
-    # Returns the directional derivative of losses w.r.t the state
-    return ngs.InnerProduct(j, j_) / sigma * ngs.dx(slot, bonus_intorder = bonus_intorder)
+    form = None
+    for bundle in results["bundles"]:
+        if not re.fullmatch(slot, bundle):
+            continue
+        j = current_density(results, type="solution", bundle=bundle)
+        e_ = electric_field(results, type="test", bundle=bundle)
+        term = ngs.InnerProduct(j, e_) * ngs.dx(bundle, bonus_intorder=bonus_intorder)
+        form = term if form is None else form + term
+    
+    if form is None:
+        raise ValueError(f"No supplied bundle matches slot = '{slot}'")
+    return form
 
 
 def partiald_joule_losses(results :     dict, 

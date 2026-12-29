@@ -629,7 +629,8 @@ def dual_trace(fes: ngs.FESpace,  # finite element space; should have dirichlet 
     
 
 def electric_field(results: dict,              # result of solve_magnetoharmonic
-                   type: str = "solution"      # "solution" or "test" for directional derivative
+                   type: str = "solution",     # "solution" or "test" for directional derivative
+                   bundle: str = None          # to compute on a single bundle (faster)
                    ) -> ngs.CoefficientFunction:
     """
     Compute the electric field in conducting regions by post-processing.
@@ -648,6 +649,9 @@ def electric_field(results: dict,              # result of solve_magnetoharmonic
         Specifies which fields to use:
         - "solution": use primal solution fields
         - "test": use adjoint/test fields for sensitivity analysis
+    
+    bundle : str, optional
+        Specifies on which bundle to compute the electric field (can be faster)
 
     Returns
     -------
@@ -662,25 +666,20 @@ def electric_field(results: dict,              # result of solve_magnetoharmonic
       and avoid division by zero.
     """
 
-    jw = 1j * 2 * ngs.pi * results["info"]["frequency"]
+    jw = 2j * ngs.pi * results["info"]["frequency"]
+    a, e = results[type]["a"], results[type]["e"]
+    mesh: Any = results["info"]["fes"].mesh
 
-    # Time-harmonic contribution from magnetic vector potential
-    E = -jw * results[type]["a"]
+    if bundle is not None:            # valid in this bundle only
+        return mesh.MaterialCF({bundle: -jw * a - e[bundle]})
 
-    mesh = results["info"]["fes"].mesh
-
-    # Add bundle electric potential contributions
-    for bundle in results[type]["e"].keys():
-        e = results[type]["e"][bundle]
-        E += -e * mesh.MaterialCF({bundle: 1})
-
-    # Apply conductivity mask (avoid division by zero)
     sigma = results["info"]["conductivity"]
+    return mesh.MaterialCF({bundle: -jw * a - e[bundle] for bundle in e},
+                           default=-jw * a * sigma / (sigma + 1e-20))
 
-    return E * sigma / (sigma + 1e-20)
-
-def current_density(results: dict,          # result of solve_magnetoharmonic
-                    type: str = "solution"  # "solution" or "test" for directional derivative
+def current_density(results: dict,           # result of solve_magnetoharmonic
+                    type: str = "solution",  # "solution" or "test" for directional derivative
+                    bundle: str = None       # to compute on a single bundle (faster)
                     ) -> ngs.CoefficientFunction:
     """
     Compute the electric current density by post-processing.
@@ -698,6 +697,9 @@ def current_density(results: dict,          # result of solve_magnetoharmonic
         Specifies which field set to use:
         - "solution": use primal solution fields
         - "test": use test fields for sensitivity analysis
+    
+    bundle : str, optional
+        Specifies on which bundle to compute the electric field (can be faster)
 
     Returns
     -------
@@ -707,7 +709,7 @@ def current_density(results: dict,          # result of solve_magnetoharmonic
 
     sigma = results["info"]["conductivity"]
 
-    return sigma * electric_field(results, type)
+    return sigma * electric_field(results, type, bundle)
 
 def joule_losses(results : dict) -> float:
     """
