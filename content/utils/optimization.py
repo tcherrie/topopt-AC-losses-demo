@@ -513,7 +513,7 @@ def dd_joule_losses(results : dict,
 
     Notes
     -----
-    - The conductivity is regularized with a small offset (1e-300) to avoid
+    - The conductivity is regularized with a small offset (1e-20) to avoid
       division by zero.
     - The result is expressed as a finite-element integral form.
     """
@@ -525,7 +525,7 @@ def dd_joule_losses(results : dict,
     j_ = current_density(results, type="test")
 
     # Electrical conductivity (regularized to avoid division by zero)
-    sigma = results["info"]["conductivity"] + 1e-300
+    sigma = results["info"]["conductivity"] + 1e-20
 
     # Returns the directional derivative of losses w.r.t the state
     return ngs.InnerProduct(j, j_) / sigma * ngs.dx(slot, bonus_intorder = bonus_intorder)

@@ -677,7 +677,7 @@ def electric_field(results: dict,              # result of solve_magnetoharmonic
     # Apply conductivity mask (avoid division by zero)
     sigma = results["info"]["conductivity"]
 
-    return E * sigma / (sigma + 1e-300)
+    return E * sigma / (sigma + 1e-20)
 
 def current_density(results: dict,          # result of solve_magnetoharmonic
                     type: str = "solution"  # "solution" or "test" for directional derivative
@@ -742,7 +742,7 @@ def joule_losses(results : dict) -> float:
     j = current_density(results)
 
     # Conductivity with numerical safety offset
-    sigma = results["info"]["conductivity"] + 1e-300
+    sigma = results["info"]["conductivity"] + 1e-20
 
     mesh = results["info"]["fes"].mesh
 
