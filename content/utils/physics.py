@@ -390,8 +390,8 @@ def solve_magnetoharmonic(
     }
 
     # Extend FE space with Lagrange multipliers (bundle constraints)
-    for _ in bundles:
-        fes *= ngs.NumberSpace(mesh, complex=True)
+    for bundle in bundles:
+        fes *= ngs.NumberSpace(mesh, definedon = bundle, complex=True)
 
     # Define trial and test functions
     trials = fes.TrialFunction()
@@ -622,7 +622,8 @@ def dual_trace(fes: ngs.FESpace,  # finite element space; should have dirichlet 
 
     # Solve the boundary projection problem
     ht = ngs.GridFunction(fes)
-    ht.vec.data = K.Inverse(freedofs=~fes.FreeDofs()) * f
+    bnd_dofs = ~fes.FreeDofs() & fes.GetDofs(fes.mesh.Boundaries(bnd))
+    ht.vec.data = K.Inverse(freedofs=bnd_dofs) * f
 
     return ht
     
@@ -815,14 +816,17 @@ def average_torque(results : dict,
     Returns
     -------
     float
-        Average electromagnetic torque.
+        Average electromagnetic torque of the simulated domain (e.g. one
+        pole), consistently with `joule_losses`.
 
     Notes
     -----
     - Uses Arkkio's method:
-        T = (L π / (μ₀ S)) ∫ (B · (Q B)) dΩ
+        T = L / (2 μ₀ (r1 - r0)) ∫ Re(B · (Q B)) dΩ
         see this paper: https://arxiv.org/pdf/2511.07217
-    - S is the airgap surface area.
+    - r0 and r1 are the inner and outer radii of the airgap region.
+    - The factor 1/2 accounts for time-averaging in harmonic regime;
+    we assume phasors modules are amplitude and not RMS values.
     """
 
     # Quadrature order adapted to FE polynomial degree
@@ -830,8 +834,13 @@ def average_torque(results : dict,
 
     mesh = results["info"]["fes"].mesh
 
-    # Airgap normalization area
-    S = surface(airgap, mesh)
+    # Inner and outer radii of the airgap region
+    radii = [
+        (mesh[v].point[0] ** 2 + mesh[v].point[1] ** 2) ** 0.5
+        for el in mesh.Materials(airgap).Elements()
+        for v in el.vertices
+    ]
+    r0, r1 = min(radii), max(radii)
 
     # Magnetic flux density
     b = Curl(results["solution"]["a"])
@@ -840,5 +849,5 @@ def average_torque(results : dict,
 
     # Arkkio torque formula
     integrand = ngs.InnerProduct(b, (matrix_arkkio() * b))
-    factor = L * ngs.pi / (S * mu0) 
-    return factor * ngs.Integrate(integrand , mesh.Materials(airgap), order=order).real
+    factor = L / (2 * mu0 * (r1 - r0))
+    return factor * ngs.Integrate(integrand, mesh.Materials(airgap), order=order).real
