@@ -457,7 +457,13 @@ def solve_magnetoharmonic(
                 rows,cols,vals = K.COO()
                 Ksp =  sp.csc_matrix((vals,(rows,cols)))
                 Ksp = Ksp[fes.FreeDofs(),:][:,fes.FreeDofs()]
-                Kinv = sp.linalg.splu(Ksp)          
+                Kinv = sp.linalg.splu(Ksp,
+                                           permc_spec="MMD_AT_PLUS_A",
+                                           diag_pivot_thresh=0.01,
+                                           relax=1, # avoid storing some 0
+                                           options=dict(SymmetricMode=True)
+                                           # works even if nonsymmetric, set only elimination order
+                                           )
                             
         t_decomposition = time() - tic
         
