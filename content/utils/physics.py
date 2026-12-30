@@ -390,8 +390,9 @@ def solve_magnetoharmonic(
     }
 
     # Extend FE space with Lagrange multipliers (bundle constraints)
-    for bundle in bundles:
-        fes *= ngs.NumberSpace(mesh, definedon = bundle, complex=True)
+    numberspaces = [ngs.NumberSpace(mesh, definedon = bundle, complex=True) for bundle in bundles]
+    fes = ngs.FESpace([fes]+numberspaces)
+    # equivalent to but more efficient than fes *= Numberspace in a for loop
 
     # Define trial and test functions
     trials = fes.TrialFunction()
